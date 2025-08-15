@@ -1,0 +1,124 @@
+//********************************************/
+//Universidad del Valle de Guatemala
+//BE3029 - Electrónica Digital 2
+// Fátima Camposeco
+//15/08/2025                                  
+// Laboratorio 4 
+//MCU: ESP32 dev kit 1.0
+//********************************************/
+
+#include <Arduino.h>
+#include <stdint.h>
+
+// ===== Pines de LEDS =====
+#define LED_R 5
+#define LED_G 4
+#define LED_B 2
+
+// ===== Botones =====
+#define BOTON_COLOR     19 // Selección de modo 
+#define BOTON_BRILLO    18 // Brillo 
+#define BOTON_SERVO_DER 21 // Servo a la derecha 
+#define BOTON_SERVO_IZQ 22 // Servo a la izquierda 
+
+#define SERVO_PIN 27 //servo
+
+// ===== Canales PWM =====
+#define CH_R     0
+#define CH_G     1
+#define CH_B     2
+#define CH_SERVO 3
+
+// ===== Datos PWM LEDs =====
+#define FREQ       5000
+#define RESOLUTION 8
+
+// ===== Datos PWM Servo =====
+#define FREQ_SERVO       50
+#define RESOLUTION_SERVO 8
+
+// ===== Variables globales =====
+// Modo: 0=Rojo, 1=Verde, 2=Azul, 3=Servo
+int modoSeleccionado = 0;
+
+// Brillo de LEDs
+int nivelBrillo[3] = {0, 0, 0};
+const int niveles[5] = {0, 50, 120, 200, 255};
+int indiceNivel[3] = {0, 0, 0};
+
+// Servo posiciones (duty cycle)
+const uint8_t servoDuty[5] = {6, 13, 19, 26, 32};
+int idxServo = 2; // posición inicial (centro)
+
+// Antirrebote
+unsigned long tColor = 0, tBrillo = 0, tDer = 0, tIzq = 0;
+const unsigned long debounceTime = 200;
+
+void setup() {
+  Serial.begin(115200);
+
+  // PWM LEDs
+  ledcSetup(CH_R, FREQ, RESOLUTION);
+  ledcSetup(CH_G, FREQ, RESOLUTION);
+  ledcSetup(CH_B, FREQ, RESOLUTION);
+  ledcAttachPin(LED_R, CH_R);
+  ledcAttachPin(LED_G, CH_G);
+  ledcAttachPin(LED_B, CH_B);
+
+  // PWM Servo
+  ledcSetup(CH_SERVO, FREQ_SERVO, RESOLUTION_SERVO);
+  ledcAttachPin(SERVO_PIN, CH_SERVO);
+  ledcWrite(CH_SERVO, servoDuty[idxServo]); // posición inicial
+
+  // Botones con pull-up
+  pinMode(BOTON_COLOR, INPUT_PULLUP);
+  pinMode(BOTON_BRILLO, INPUT_PULLUP);
+  pinMode(BOTON_SERVO_DER, INPUT_PULLUP);
+  pinMode(BOTON_SERVO_IZQ, INPUT_PULLUP);
+}
+
+void loop() {
+  // ===== BOTÓN MODO =====
+  if (digitalRead(BOTON_COLOR) == LOW && (millis() - tColor > debounceTime)) {
+    modoSeleccionado = (modoSeleccionado + 1) % 4;
+    Serial.print("Modo: "); Serial.println(modoSeleccionado);
+    tColor = millis();
+  }
+
+  // ===== MODO LEDS MANUAL =====
+  if (modoSeleccionado <= 2) {
+    if (digitalRead(BOTON_BRILLO) == LOW && (millis() - tBrillo > debounceTime)) {
+      int c = modoSeleccionado;
+      indiceNivel[c] = (indiceNivel[c] + 1) % 5;
+      nivelBrillo[c] = niveles[indiceNivel[c]];
+      ledcWrite(CH_R, nivelBrillo[0]); //chanel con brillo 
+      ledcWrite(CH_G, nivelBrillo[1]);
+      ledcWrite(CH_B, nivelBrillo[2]);
+      tBrillo = millis();
+    }
+  }
+
+  // ===== CONTROL SERVO  ===
+  if (digitalRead(BOTON_SERVO_DER) == LOW && (millis() - tDer > debounceTime)) { //sirve cualquier modo
+    if (idxServo < 4) idxServo++;
+    ledcWrite(CH_SERVO, servoDuty[idxServo]);
+    tDer = millis();
+  }
+
+  if (digitalRead(BOTON_SERVO_IZQ) == LOW && (millis() - tIzq > debounceTime)) {
+    if (idxServo > 0) idxServo--;
+    ledcWrite(CH_SERVO, servoDuty[idxServo]);
+    tIzq = millis();
+  }
+
+  // ===== MODO SERVO + LED  =====
+  if (modoSeleccionado == 3) {
+    int r = 0, g = 0, b = 0;
+    if (idxServo == 1) r = 255;   // Rojo
+    if (idxServo == 2) g = 255;   // Verde
+    if (idxServo == 3) b = 255;   // Azul
+    ledcWrite(CH_R, r);
+    ledcWrite(CH_G, g);
+    ledcWrite(CH_B, b);
+  }
+}
